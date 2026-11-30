@@ -6,23 +6,20 @@ export async function GET(request) {
     const rawName = searchParams.get("name") || "Someone Special";
     const rawCreator = searchParams.get("creator") || "";
     const occasion = searchParams.get("occasion") || "standard";
-    
-    // Clean and capitalize name for display
+
     const formattedName = rawName
       .replace(/[-_]/g, " ")
       .replace(/\b\w/g, (c) => c.toUpperCase());
-    
+
     const formattedCreator = rawCreator
       ? rawCreator.replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
       : "";
 
-    // Dynamic occasion copy & icons
     let tag = "CONFIDENTIAL DIGITAL LETTER";
     let heading = `For ${formattedName}`;
     let subtitle = formattedCreator
       ? `Crafted with love by ${formattedCreator} • Sealed memories & music`
       : "Sealed with personal memories, music & heartfelt words";
-    let sealIcon = "💌";
 
     if (occasion === "family") {
       tag = "PRIVATE TIME CAPSULE";
@@ -30,21 +27,24 @@ export async function GET(request) {
       subtitle = formattedCreator
         ? `A journey back through our moments, created by ${formattedCreator}`
         : "A walk down memory lane with family photos, music & appreciation";
-      sealIcon = "⏳";
     } else if (occasion === "birthday") {
       tag = "BIRTHDAY CELEBRATION";
       heading = `Birthday Gift for ${formattedName}`;
       subtitle = formattedCreator
         ? `A special birthday celebration crafted by ${formattedCreator}`
         : "A private digital celebration sealed with memories & music";
-      sealIcon = "🎂";
+    } else if (occasion === "anniversary") {
+      tag = "ANNIVERSARY KEEPSAKE";
+      heading = `Happy Anniversary, ${formattedName}`;
+      subtitle = formattedCreator
+        ? `A private anniversary story crafted by ${formattedCreator}`
+        : "Sealed with our favourite memories, music & heartfelt words";
     } else if (occasion === "proposal") {
       tag = "CONFIDENTIAL • ONCE IN A LIFETIME";
       heading = `A Special Question for ${formattedName}`;
       subtitle = formattedCreator
         ? `Our love story, sealed by ${formattedCreator}`
         : "A private digital journey through our most precious moments";
-      sealIcon = "💍";
     }
 
     return new ImageResponse(
@@ -58,12 +58,11 @@ export async function GET(request) {
             justifyContent: "center",
             backgroundColor: "#edf0f4",
             backgroundImage:
-              "radial-gradient(circle at 12% 15%, rgba(244, 63, 94, 0.08) 0%, transparent 45%), radial-gradient(circle at 88% 85%, rgba(236, 72, 153, 0.06) 0%, transparent 45%)",
+              "radial-gradient(circle at 12% 15%, rgba(244, 63, 94, 0.1) 0%, transparent 45%), radial-gradient(circle at 88% 85%, rgba(236, 72, 153, 0.08) 0%, transparent 45%)",
             padding: "40px",
             fontFamily: "sans-serif",
           }}
         >
-          {/* Floating White Card (Inspired by clean modern card preview) */}
           <div
             style={{
               width: "1020px",
@@ -79,7 +78,7 @@ export async function GET(request) {
               position: "relative",
             }}
           >
-            {/* Top Row: Category Tag & Postage stamp */}
+            {/* Top Row */}
             <div
               style={{
                 display: "flex",
@@ -92,7 +91,7 @@ export async function GET(request) {
                 style={{
                   display: "flex",
                   alignItems: "center",
-                  gap: "8px",
+                  gap: "10px",
                   backgroundColor: "rgba(244, 63, 94, 0.08)",
                   border: "1px solid rgba(244, 63, 94, 0.22)",
                   padding: "8px 20px",
@@ -103,11 +102,12 @@ export async function GET(request) {
                   letterSpacing: "2px",
                 }}
               >
-                <span>{sealIcon}</span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="#e11d48">
+                  <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+                </svg>
                 <span>{tag}</span>
               </div>
 
-              {/* Postage Stamp Cue */}
               <div
                 style={{
                   display: "flex",
@@ -129,7 +129,7 @@ export async function GET(request) {
               </div>
             </div>
 
-            {/* Middle Row: Big Bold Title & Subtitle */}
+            {/* Middle Row */}
             <div
               style={{
                 display: "flex",
@@ -163,7 +163,7 @@ export async function GET(request) {
               </div>
             </div>
 
-            {/* Bottom Row: Brand (Left) & Wax Seal Stamp Action Pill (Right) */}
+            {/* Bottom Row */}
             <div
               style={{
                 display: "flex",
@@ -174,7 +174,6 @@ export async function GET(request) {
                 borderTop: "1px solid rgba(0, 0, 0, 0.06)",
               }}
             >
-              {/* Brand Logo & Domain */}
               <div
                 style={{
                   display: "flex",
@@ -192,11 +191,11 @@ export async function GET(request) {
                     borderRadius: "14px",
                     backgroundColor: "#f43f5e",
                     color: "white",
-                    fontSize: "22px",
-                    boxShadow: "0 6px 16px rgba(244, 63, 94, 0.35)",
                   }}
                 >
-                  ❤️
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="#ffffff">
+                    <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+                  </svg>
                 </div>
                 <div style={{ display: "flex", flexDirection: "column" }}>
                   <span
@@ -222,7 +221,6 @@ export async function GET(request) {
                 </div>
               </div>
 
-              {/* 3D Wax Seal Stamp Action Pill */}
               <div
                 style={{
                   display: "flex",
@@ -235,11 +233,9 @@ export async function GET(request) {
                   fontSize: "18px",
                   fontWeight: 700,
                   letterSpacing: "0.5px",
-                  boxShadow: "0 8px 24px rgba(244, 63, 94, 0.35)",
                 }}
               >
                 <span>Break Seal to Open</span>
-                <span style={{ fontSize: "20px" }}>✉️</span>
               </div>
             </div>
           </div>
@@ -248,6 +244,9 @@ export async function GET(request) {
       {
         width: 1200,
         height: 630,
+        headers: {
+          "Cache-Control": "public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800",
+        },
       }
     );
   } catch (e) {
