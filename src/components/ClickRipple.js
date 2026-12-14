@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 
 /**
- * Ambient raindrop-on-water ripple effect: large, soft aqua ripples appear
- * gently at random positions across the screen (plus on tap/click),
+ * Very slow, serene raindrop-on-water ripple effect for Standard Anniversary:
+ * large, soft aqua ripples appear gently at random screen spots,
  * using GPU-only transform + opacity animations for zero mobile lag.
  */
 export default function ClickRipple() {
@@ -18,25 +18,25 @@ export default function ClickRipple() {
 
     const spawnRipple = (x, y, isPercent = false) => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      setRipples((prev) => [...prev.slice(-4), { id, x, y, isPercent }]);
+      setRipples((prev) => [...prev.slice(-3), { id, x, y, isPercent }]);
       setTimeout(() => {
         setRipples((prev) => prev.filter((r) => r.id !== id));
-      }, 2200);
+      }, 4200);
     };
 
-    // Initial soft raindrop shortly after mount
+    // Initial gentle raindrop shortly after mount
     const initTimer = setTimeout(() => {
       spawnRipple(25 + Math.random() * 50, 20 + Math.random() * 55, true);
-    }, 450);
+    }, 600);
 
-    // Gentle drizzle at random screen coordinates
+    // Very slow drizzle at random screen coordinates
     const drizzleInterval = setInterval(() => {
-      const rx = 8 + Math.random() * 84;
-      const ry = 8 + Math.random() * 84;
+      const rx = 10 + Math.random() * 80;
+      const ry = 10 + Math.random() * 80;
       spawnRipple(rx, ry, true);
-    }, 1100);
+    }, 2600);
 
-    // Light tap/click ripple (no pointermove = zero mobile lag)
+    // Light tap/click ripple
     const handlePointerDown = (e) => {
       if (e.pointerType === "mouse" && e.button !== 0) return;
       spawnRipple(e.clientX, e.clientY, false);
@@ -51,7 +51,7 @@ export default function ClickRipple() {
   }, []);
 
   return (
-    <div className="fixed inset-0 pointer-events-none z-[9999] overflow-hidden" aria-hidden="true">
+    <div className="fixed inset-0 pointer-events-none z-20 overflow-hidden" aria-hidden="true">
       <AnimatePresence>
         {ripples.map((r) => (
           <div
@@ -62,25 +62,25 @@ export default function ClickRipple() {
               top: r.isPercent ? `${r.y}%` : r.y,
             }}
           >
-            {/* Large soft glowing aqua water ripple */}
+            {/* Large slow glowing aqua water ripple */}
             <motion.span
-              initial={{ scale: 0.08, opacity: 0.65 }}
-              animate={{ scale: 1, opacity: 0 }}
+              initial={{ scale: 0.06, opacity: 0.58 }}
+              animate={{ scale: 1.05, opacity: 0 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 1.9, ease: [0.16, 1, 0.3, 1] }}
-              className="block w-48 h-48 rounded-full"
+              transition={{ duration: 3.6, ease: [0.16, 1, 0.3, 1] }}
+              className="block w-56 h-56 rounded-full"
               style={{
                 background:
-                  "radial-gradient(circle, rgba(103,232,249,0.42) 0%, rgba(34,211,238,0.16) 52%, rgba(34,211,238,0) 72%)",
+                  "radial-gradient(circle, rgba(103,232,249,0.38) 0%, rgba(34,211,238,0.14) 52%, rgba(34,211,238,0) 72%)",
               }}
             />
-            {/* Concentric water surface ring */}
+            {/* Slow concentric water surface ring */}
             <motion.span
-              initial={{ scale: 0.06, opacity: 0.6 }}
-              animate={{ scale: 1.15, opacity: 0 }}
+              initial={{ scale: 0.05, opacity: 0.52 }}
+              animate={{ scale: 1.25, opacity: 0 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 2.05, delay: 0.08, ease: "easeOut" }}
-              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 block w-48 h-48 rounded-full border border-cyan-300/45"
+              transition={{ duration: 3.9, delay: 0.15, ease: "easeOut" }}
+              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 block w-56 h-56 rounded-full border border-cyan-300/40"
             />
           </div>
         ))}

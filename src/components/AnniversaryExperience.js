@@ -19,6 +19,7 @@ import {
 import confetti from "canvas-confetti";
 import { db } from "../lib/firebase";
 import { doc, updateDoc } from "firebase/firestore";
+import ClickRipple from "./ClickRipple";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 🌹 ANNIVERSARY EXPERIENCE — 100% Isolated, Zero Bleed into Other Occasions
@@ -602,6 +603,7 @@ export default function AnniversaryExperience({ giftData, actualGiftId, onStartA
   return (
     <div className="relative w-full min-h-[92vh] flex flex-col items-center justify-center overflow-hidden text-white">
       <StarField />
+      <ClickRipple />
 
       <AnimatePresence mode="wait">
 
