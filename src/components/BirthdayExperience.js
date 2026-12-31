@@ -271,10 +271,12 @@ export default function BirthdayExperience({
   ];
 
   // Reaction Booth Handlers
+  const autoStopTimerRef = useRef(null);
+
   const startRecording = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user" },
+        video: { facingMode: "user", width: { ideal: 480 }, height: { ideal: 360 } },
         audio: true,
       });
       streamRef.current = stream;
@@ -282,17 +284,36 @@ export default function BirthdayExperience({
         videoRef.current.srcObject = stream;
       }
       recordedChunksRef.current = [];
-      const mediaRecorder = new MediaRecorder(stream, { mimeType: "video/webm" });
+      const candidateTypes = ["video/webm;codecs=vp8,opus", "video/webm", "video/mp4"];
+      const supportedMime =
+        typeof MediaRecorder !== "undefined" && typeof MediaRecorder.isTypeSupported === "function"
+          ? candidateTypes.find((t) => MediaRecorder.isTypeSupported(t))
+          : "";
+      const recorderOptions = {
+        ...(supportedMime ? { mimeType: supportedMime } : {}),
+        videoBitsPerSecond: 280000,
+        audioBitsPerSecond: 64000,
+      };
+      const mediaRecorder = new MediaRecorder(stream, recorderOptions);
+      const outputType = mediaRecorder.mimeType || supportedMime || "video/webm";
       mediaRecorderRef.current = mediaRecorder;
       mediaRecorder.ondataavailable = (event) => {
-        if (event.data.size > 0) recordedChunksRef.current.push(event.data);
+        if (event.data && event.data.size > 0) recordedChunksRef.current.push(event.data);
       };
       mediaRecorder.onstop = () => {
-        const blob = new Blob(recordedChunksRef.current, { type: "video/webm" });
+        clearTimeout(autoStopTimerRef.current);
+        const blob = new Blob(recordedChunksRef.current, { type: outputType });
         setRecordedVideo(blob);
       };
-      mediaRecorder.start();
+      mediaRecorder.start(250);
       setIsRecording(true);
+      autoStopTimerRef.current = setTimeout(() => {
+        if (mediaRecorderRef.current && mediaRecorderRef.current.state === "recording") {
+          mediaRecorderRef.current.stop();
+          setIsRecording(false);
+          streamRef.current?.getTracks().forEach((track) => track.stop());
+        }
+      }, 12000);
     } catch (err) {
       console.warn("Camera permission error:", err);
       alert("Camera access was not permitted. You can type your thank-you message below!");
@@ -300,6 +321,7 @@ export default function BirthdayExperience({
   };
 
   const stopRecording = () => {
+    clearTimeout(autoStopTimerRef.current);
     if (mediaRecorderRef.current && isRecording) {
       mediaRecorderRef.current.stop();
       setIsRecording(false);

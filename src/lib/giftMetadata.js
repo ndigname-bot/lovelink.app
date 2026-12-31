@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { db } from "./firebase";
 import { doc, getDoc, collection, query, where, getDocs, limit } from "firebase/firestore";
+import { getSeasonalTemplateById } from "./seasonalTemplates";
 
 function formatName(raw) {
   if (!raw) return "Someone Special";
@@ -51,11 +52,17 @@ export async function getGiftMetadata(rawId, routePrefix = "for") {
     ? `${formattedCreator} crafted a special digital experience with music and memories for ${displayName}. Tap to open!`
     : `Someone special sealed an unforgettable digital gift just for you on LoveLink. Tap to open and experience your surprise!`;
 
-  if (occasion === "family") {
-    title = `A Private Time Capsule for ${displayName}`;
+  const seasonal = getSeasonalTemplateById(occasion);
+  if (seasonal) {
+    title = `${seasonal.ogHeading(displayName)} ${seasonal.emoji}`;
     description = formattedCreator
-      ? `${formattedCreator} sealed a family memory capsule for ${displayName} with photos, music, and an appreciation letter. Tap to open!`
-      : `A private family digital time capsule with cherished photos and a special letter. Tap to open!`;
+      ? `${formattedCreator} crafted a ${seasonal.name} LoveLink keepsake for ${displayName}. Tap to open!`
+      : `${seasonal.introSubtitle} Tap to open!`;
+  } else if (occasion === "family") {
+    title = `A Tribute of Appreciation for ${displayName} 🏆`;
+    description = formattedCreator
+      ? `${formattedCreator} created an appreciation & congrats keepsake for ${displayName}. Tap to open!`
+      : `A special digital appreciation keepsake filled with gratitude and memories. Tap to open!`;
   } else if (occasion === "birthday") {
     title = `Happy Birthday, ${displayName}! A special gift awaits`;
     description = formattedCreator

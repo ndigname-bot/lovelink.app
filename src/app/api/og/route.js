@@ -1,4 +1,7 @@
 import { ImageResponse } from "next/og";
+import { getSeasonalTemplateById } from "../../../lib/seasonalTemplates";
+
+export const runtime = "edge";
 
 export async function GET(request) {
   try {
@@ -21,12 +24,19 @@ export async function GET(request) {
       ? `Crafted with love by ${formattedCreator} • Sealed memories & music`
       : "Sealed with personal memories, music & heartfelt words";
 
-    if (occasion === "family") {
-      tag = "PRIVATE TIME CAPSULE";
-      heading = `Time Capsule for ${formattedName}`;
+    const seasonal = getSeasonalTemplateById(occasion);
+    if (seasonal) {
+      tag = seasonal.ogTag;
+      heading = seasonal.ogHeading(formattedName);
       subtitle = formattedCreator
-        ? `A journey back through our moments, created by ${formattedCreator}`
-        : "A walk down memory lane with family photos, music & appreciation";
+        ? `A ${seasonal.name} keepsake crafted by ${formattedCreator}`
+        : seasonal.introSubtitle;
+    } else if (occasion === "family") {
+      tag = "APPRECIATION & CONGRATS";
+      heading = `Celebrating ${formattedName}`;
+      subtitle = formattedCreator
+        ? `A tribute of gratitude & appreciation crafted by ${formattedCreator}`
+        : "An appreciation keepsake filled with gratitude, memories & music";
     } else if (occasion === "birthday") {
       tag = "BIRTHDAY CELEBRATION";
       heading = `Birthday Gift for ${formattedName}`;

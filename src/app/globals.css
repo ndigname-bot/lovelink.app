@@ -39,3 +39,19 @@ body {
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.4);
 }
+
+@media print {
+  body.printing-lovecard * {
+    visibility: hidden;
+  }
+  body.printing-lovecard #lovecard-print-area,
+  body.printing-lovecard #lovecard-print-area * {
+    visibility: visible;
+  }
+  body.printing-lovecard #lovecard-print-area {
+    position: fixed;
+    inset: 40px;
+    margin: auto;
+    max-width: 420px;
+  }
+}

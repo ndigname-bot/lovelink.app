@@ -54,7 +54,7 @@ service cloud.firestore {
       allow update: if isAdmin() ||
         isOwner(resource.data) ||
         (
-          // Recipient reaction and reporting whitelist only
+          // Recipient reaction and reporting whitelist only, with strict type & size bounds
           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'response',
             'lastOpened',
@@ -63,7 +63,23 @@ service cloud.firestore {
             'reportReason',
             'reportDetails',
             'reportedAt'
-          ])
+          ]) &&
+          (
+            !('response' in request.resource.data.diff(resource.data).affectedKeys()) ||
+            (
+              request.resource.data.response is map &&
+              request.resource.data.response.type in ['text', 'voice', 'video'] &&
+              (!('message' in request.resource.data.response) || (request.resource.data.response.message is string && request.resource.data.response.message.size() <= 2000))
+            )
+          ) &&
+          (
+            !('reportReason' in request.resource.data.diff(resource.data).affectedKeys()) ||
+            (request.resource.data.reportReason is string && request.resource.data.reportReason.size() <= 120)
+          ) &&
+          (
+            !('reportDetails' in request.resource.data.diff(resource.data).affectedKeys()) ||
+            (request.resource.data.reportDetails is string && request.resource.data.reportDetails.size() <= 1000)
+          )
         );
 
       // 4. Deleting gifts

@@ -69,9 +69,7 @@ const PETAL_CHAPTERS = (giftData) => [
     icon: "💛",
     title: "My Vow to You",
     subtitle: "Golden Heart",
-    text: giftData?.letter
-      ? giftData.letter.substring(0, 220) + (giftData.letter.length > 220 ? "…" : "")
-      : "Whatever comes next, I choose you. Yesterday. Today. Every day after.",
+    text: "Whatever comes next, I choose you — yesterday, today, and every year after.",
     color: "from-amber-400/90 to-yellow-500/90",
     angle: 360,
     isHeart: true,
@@ -436,25 +434,63 @@ export default function AnniversaryExperience({ giftData, actualGiftId, onStartA
   };
 
   // ─── Reaction Booth ───────────────────────────────────────────────────────
+  const autoStopTimerRef = useRef(null);
+
   const startRecording = async () => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "user", width: { ideal: 480 }, height: { ideal: 360 } },
+        audio: true,
+      });
       streamRef.current = stream;
       if (videoRef.current) videoRef.current.srcObject = stream;
       recordedChunksRef.current = [];
-      const mr = new MediaRecorder(stream, { mimeType: "video/webm" });
+
+      const candidateTypes = [
+        "video/webm;codecs=vp8,opus",
+        "video/webm",
+        "video/mp4",
+      ];
+      const supportedMime =
+        typeof MediaRecorder !== "undefined" && typeof MediaRecorder.isTypeSupported === "function"
+          ? candidateTypes.find((t) => MediaRecorder.isTypeSupported(t))
+          : "";
+
+      const recorderOptions = {
+        ...(supportedMime ? { mimeType: supportedMime } : {}),
+        videoBitsPerSecond: 280000,
+        audioBitsPerSecond: 64000,
+      };
+
+      const mr = new MediaRecorder(stream, recorderOptions);
+      const outputType = mr.mimeType || supportedMime || "video/webm";
       mediaRecorderRef.current = mr;
-      mr.ondataavailable = (e) => { if (e.data.size > 0) recordedChunksRef.current.push(e.data); };
-      mr.onstop = () => { setRecordedVideo(new Blob(recordedChunksRef.current, { type: "video/webm" })); };
-      mr.start();
+      mr.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) recordedChunksRef.current.push(e.data);
+      };
+      mr.onstop = () => {
+        clearTimeout(autoStopTimerRef.current);
+        setRecordedVideo(new Blob(recordedChunksRef.current, { type: outputType }));
+      };
+      mr.start(250);
       setIsRecording(true);
+
+      // Keep clip compact (<= 12s) so Firestore's 1MB document cap never rejects it
+      autoStopTimerRef.current = setTimeout(() => {
+        if (mediaRecorderRef.current && mediaRecorderRef.current.state === "recording") {
+          mediaRecorderRef.current.stop();
+          setIsRecording(false);
+          streamRef.current?.getTracks().forEach((t) => t.stop());
+        }
+      }, 12000);
     } catch (err) {
       console.warn("Camera error:", err);
-      alert("Camera access denied — just type your message below instead!");
+      alert("Camera access was not permitted or is unavailable — you can type your message below instead!");
     }
   };
 
   const stopRecording = () => {
+    clearTimeout(autoStopTimerRef.current);
     if (mediaRecorderRef.current && isRecording) {
       mediaRecorderRef.current.stop();
       setIsRecording(false);
@@ -477,6 +513,11 @@ export default function AnniversaryExperience({ giftData, actualGiftId, onStartA
           reader.onerror = rej;
           reader.readAsDataURL(recordedVideo);
         });
+        if (videoContent && videoContent.length > 900000) {
+          alert("That video clip is a little too large to send. Please record a shorter clip (under 10 seconds) or send a text message!");
+          setIsSendingReply(false);
+          return;
+        }
       }
       const targetId = actualGiftId || giftData?.id;
       if (targetId && targetId !== "demo-gift" && targetId !== "draft") {
@@ -499,7 +540,7 @@ export default function AnniversaryExperience({ giftData, actualGiftId, onStartA
       try { confetti({ particleCount: 100, spread: 80, origin: { y: 0.6 }, colors: ["#ec4899", "#f59e0b", "#a855f7"] }); } catch (e) {}
     } catch (e) {
       console.error("Anniversary reaction error:", e);
-      alert("Failed to send — please try again.");
+      alert("Failed to send reaction: " + (e?.message || "Please try again."));
     } finally {
       setIsSendingReply(false);
     }
@@ -600,8 +641,25 @@ export default function AnniversaryExperience({ giftData, actualGiftId, onStartA
   // ══════════════════════════════════════════════════════════════════════════
   // STANDARD / VIP TIER — Full 5-Scene Interactive Flow
   // ══════════════════════════════════════════════════════════════════════════
+  const sceneProgressMap = {
+    "bloom-intro": 20,
+    "crystal-rose": 45,
+    "memory-lane": 68,
+    "love-letter": 85,
+    "reaction-booth": 100,
+  };
+
   return (
     <div className="relative w-full min-h-[92vh] flex flex-col items-center justify-center overflow-hidden text-white">
+      {/* Seamless 2px Top Progress Hairline */}
+      <div className="fixed top-0 left-0 right-0 h-0.5 bg-white/10 z-50 pointer-events-none">
+        <motion.div
+          className="h-full bg-gradient-to-r from-pink-500 via-purple-400 to-amber-400"
+          initial={{ width: "20%" }}
+          animate={{ width: `${sceneProgressMap[scene] || 20}%` }}
+          transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+        />
+      </div>
       <StarField />
       <ClickRipple />
 
@@ -838,10 +896,10 @@ export default function AnniversaryExperience({ giftData, actualGiftId, onStartA
         {scene === "memory-lane" && (
           <motion.div
             key="memory-lane"
-            initial={{ opacity: 0, x: 60 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -60 }}
-            transition={{ duration: 0.7 }}
+            initial={{ opacity: 0, scale: 0.96, filter: "blur(10px)" }}
+            animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+            exit={{ opacity: 0, scale: 1.03, filter: "blur(10px)" }}
+            transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
             className="relative w-full min-h-[92vh] flex flex-col items-center justify-center px-4 py-10"
           >
             <div className="absolute inset-0 bg-gradient-to-br from-slate-950 via-indigo-950 to-black" />
@@ -922,10 +980,10 @@ export default function AnniversaryExperience({ giftData, actualGiftId, onStartA
         {scene === "love-letter" && (
           <motion.div
             key="love-letter"
-            initial={{ opacity: 0, y: 40 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.8 }}
+            initial={{ opacity: 0, scale: 0.96, filter: "blur(10px)" }}
+            animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+            exit={{ opacity: 0, scale: 1.03, filter: "blur(10px)" }}
+            transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
             className="relative w-full min-h-[92vh] flex flex-col items-center justify-center px-4 py-10"
           >
             <div className="absolute inset-0 bg-gradient-to-br from-slate-950 via-rose-950 to-black" />
@@ -961,14 +1019,53 @@ export default function AnniversaryExperience({ giftData, actualGiftId, onStartA
                   initial={{ opacity: 0, y: 20, rotateX: -15 }}
                   animate={{ opacity: 1, y: 0, rotateX: 0 }}
                   transition={{ duration: 0.7 }}
-                  className="mx-auto w-full max-w-xs bg-gradient-to-br from-amber-50 to-rose-50 rounded-2xl p-5 shadow-2xl border border-amber-200/40 text-left"
+                  className="relative mx-auto w-full max-w-xs bg-gradient-to-br from-amber-50 to-rose-50 rounded-2xl p-6 shadow-2xl border-2 border-rose-200/70 text-left"
                   style={{ boxShadow: "0 20px 60px rgba(0,0,0,0.5)" }}
                 >
-                  <p className="text-xs text-rose-400 uppercase tracking-widest font-semibold mb-3 text-center">With all my heart</p>
+                  {/* Lively Animated Letter Stickers */}
+                  <motion.span
+                    animate={{ rotate: [-8, 8, -8], y: [0, -3, 0] }}
+                    transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
+                    className="absolute -top-4 -left-3 text-3xl drop-shadow-md select-none pointer-events-none"
+                  >
+                    🌹
+                  </motion.span>
+                  <motion.span
+                    animate={{ scale: [1, 1.15, 1], rotate: [10, 18, 10] }}
+                    transition={{ duration: 2.6, repeat: Infinity, ease: "easeInOut" }}
+                    className="absolute -top-4 -right-3 text-2xl drop-shadow-md select-none pointer-events-none"
+                  >
+                    ✨
+                  </motion.span>
+                  <motion.span
+                    animate={{ y: [0, -4, 0], rotate: [-12, -4, -12] }}
+                    transition={{ duration: 3.4, repeat: Infinity, ease: "easeInOut" }}
+                    className="absolute -bottom-3 -left-3 text-2xl drop-shadow-md select-none pointer-events-none"
+                  >
+                    🦋
+                  </motion.span>
+                  <motion.span
+                    animate={{ scale: [1, 1.12, 1], rotate: [6, -6, 6] }}
+                    transition={{ duration: 2.8, repeat: Infinity, ease: "easeInOut" }}
+                    className="absolute -bottom-3 -right-3 text-2xl drop-shadow-md select-none pointer-events-none"
+                  >
+                    🥂
+                  </motion.span>
+
+                  <div className="flex items-center justify-center gap-1.5 mb-3">
+                    <span className="text-sm">💌</span>
+                    <p className="text-xs text-rose-500 uppercase tracking-widest font-bold">With all my heart</p>
+                    <span className="text-sm">💖</span>
+                  </div>
                   <p className="text-gray-800 text-sm font-serif italic leading-relaxed whitespace-pre-line">
                     {giftData?.letter || `Dear ${recipient},\n\nEvery moment with you is a gift. Thank you for being my person.`}
                   </p>
-                  <p className="mt-4 text-right text-xs text-rose-600 font-serif italic">— {creator} 💕</p>
+                  <div className="mt-4 pt-3 border-t border-rose-200/60 flex items-center justify-between">
+                    <span className="text-xs bg-rose-100 text-rose-600 px-2.5 py-0.5 rounded-full font-semibold">
+                      Sealed 💍
+                    </span>
+                    <p className="text-right text-xs text-rose-600 font-serif italic">— {creator} 💕</p>
+                  </div>
                 </motion.div>
               )}
 
@@ -992,10 +1089,10 @@ export default function AnniversaryExperience({ giftData, actualGiftId, onStartA
         {scene === "reaction-booth" && (
           <motion.div
             key="reaction-booth"
-            initial={{ opacity: 0, y: 40 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.8 }}
+            initial={{ opacity: 0, scale: 0.96, filter: "blur(10px)" }}
+            animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+            exit={{ opacity: 0, filter: "blur(10px)" }}
+            transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
             className="relative w-full min-h-[92vh] flex flex-col items-center justify-center px-4 py-10"
           >
             <div className="absolute inset-0 bg-gradient-to-br from-slate-950 via-purple-950 to-black" />

@@ -19,8 +19,24 @@ export const metadata = {
   title: "LoveLink | Unforgettable Digital Gifts",
   description: "Create a highly personalized, interactive digital love letter in minutes.",
   openGraph: {
+    title: "LoveLink | Unforgettable Digital Gifts",
+    description: "Create a highly personalized, interactive digital love letter in minutes.",
     siteName: "LoveLink",
     type: "website",
+    images: [
+      {
+        url: "/api/og?name=Someone%20Special&occasion=standard",
+        width: 1200,
+        height: 630,
+        alt: "LoveLink Digital Gift Preview",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "LoveLink | Unforgettable Digital Gifts",
+    description: "Create a highly personalized, interactive digital love letter in minutes.",
+    images: ["/api/og?name=Someone%20Special&occasion=standard"],
   },
 };
 

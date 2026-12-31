@@ -8,9 +8,11 @@ import { doc, getDoc, updateDoc, serverTimestamp, collection, query, orderBy, ge
 import { PRESET_SONGS } from "./MusicSelector";
 import { parseVideoUrl } from "../lib/videoEmbed";
 import { extractSafeYouTubeId } from "../lib/security";
+import { getSeasonalTemplateById } from "../lib/seasonalTemplates";
 import BirthdayBox from "./BirthdayBox";
 import BirthdayExperience from "./BirthdayExperience";
 import AnniversaryExperience from "./AnniversaryExperience";
+import NewYearExperience from "./NewYearExperience";
 import FlipCardAlbum from "./FlipCardAlbum";
 import CrystalFlower from "./CrystalFlower";
 
@@ -49,16 +51,16 @@ const getThemeStyles = (theme) => {
     case 'blush':
     default:
       return {
-        bg: 'bg-white dark:bg-[#0a0a0a]',
+        bg: 'bg-gradient-to-br from-rose-50 via-white to-pink-50 dark:bg-none dark:bg-[#0a0a0a]',
         text: 'text-slate-900 dark:text-white/90',
-        accentText: 'text-pink-400',
+        accentText: 'text-rose-600 dark:text-pink-400',
         accentGradient: 'from-pink-500 to-rose-500',
         heart: 'text-pink-500 fill-pink-500/20',
-        glass: 'bg-slate-200 dark:bg-white/10 backdrop-blur-2xl',
-        border: 'border-slate-300 dark:border-white/20',
+        glass: 'bg-white/85 dark:bg-white/10 backdrop-blur-2xl shadow-[0_20px_50px_rgba(244,63,94,0.08)] dark:shadow-none',
+        border: 'border-rose-200/80 dark:border-white/20',
         font: 'font-serif',
         particles: ['#ec4899', '#f43f5e', '#ffffff'],
-        option: 'border-slate-200 dark:border-white/10 bg-slate-100/80 dark:bg-black/40 hover:border-pink-500 dark:hover:border-pink-500 hover:bg-pink-50 dark:hover:bg-pink-500/20 hover:shadow-[0_0_25px_rgba(244,63,94,0.3)] text-slate-800 dark:text-white',
+        option: 'border-rose-200 dark:border-white/10 bg-white/90 dark:bg-black/40 hover:border-pink-500 dark:hover:border-pink-500 hover:bg-pink-50 dark:hover:bg-pink-500/20 hover:shadow-[0_0_25px_rgba(244,63,94,0.2)] text-slate-900 dark:text-white',
         optionDot: 'group-hover:border-pink-500 group-hover:bg-pink-500',
         optionHoverText: 'group-hover:text-pink-600 dark:group-hover:text-pink-200'
       };
@@ -699,7 +701,7 @@ export default function GiftViewer({ params }) {
           giftData={giftData}
           actualGiftId={actualGiftId || giftId}
           onStartAudio={() => {
-            if (audioRef.current) {
+            if (giftData?.tier !== "free" && audioRef.current) {
               audioRef.current.play().then(() => setIsPlaying(true)).catch(console.warn);
             }
           }}
@@ -880,7 +882,7 @@ export default function GiftViewer({ params }) {
           giftData={giftData}
           actualGiftId={actualGiftId || giftId}
           onStartAudio={() => {
-            if (audioRef.current) {
+            if (giftData?.tier !== "free" && audioRef.current) {
               audioRef.current.play().then(() => setIsPlaying(true)).catch(console.warn);
             }
           }}
@@ -1004,6 +1006,76 @@ export default function GiftViewer({ params }) {
     );
   }
 
+  // 🎆 100% ISOLATED NEW YEAR 2027 EXPERIENCE (Decoupled from all other occasions)
+  if (giftData?.occasion === "new-year") {
+    const newYearSongUrl =
+      giftData?.songQuery &&
+      (giftData.songQuery.startsWith("/") || giftData.songQuery.startsWith("http"))
+        ? giftData.songQuery
+        : "/audio/celebration.mp3";
+
+    return (
+      <div
+        className={`min-h-screen bg-gradient-to-br from-slate-950 via-indigo-950 to-black ${styles.text} ${styles.font} flex flex-col items-center justify-start py-0 px-0 relative overflow-y-auto overflow-x-hidden transition-colors duration-1000`}
+      >
+        {/* Isolated New Year Audio (Paid standard / VIP tiers only) */}
+        {giftData?.tier !== "free" && !giftData?.songQuery?.includes("youtube") && (
+          <audio ref={audioRef} loop playsInline src={newYearSongUrl} />
+        )}
+        {giftData?.tier !== "free" && extractSafeYouTubeId(giftData?.songQuery) && (
+          <iframe
+            className="absolute pointer-events-none opacity-0 -z-50"
+            style={{ width: "1px", height: "1px", left: "-9999px", top: "-9999px" }}
+            src={`https://www.youtube.com/embed/${extractSafeYouTubeId(giftData.songQuery)}?autoplay=1&playsinline=1&enablejsapi=1&loop=1&playlist=${extractSafeYouTubeId(giftData.songQuery)}`}
+            allow="autoplay; encrypted-media"
+          />
+        )}
+
+        {/* Floating Music Bar (Standard/VIP only) */}
+        {giftData?.tier !== "free" && (
+          <motion.div
+            initial={{ y: -50, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            onClick={toggleAudio}
+            className="fixed top-4 left-1/2 -translate-x-1/2 bg-black/60 backdrop-blur-xl border border-amber-400/30 px-4 py-2 rounded-full flex items-center gap-2 z-50 cursor-pointer hover:scale-105 active:scale-95 transition-transform shadow-lg"
+          >
+            <Music className={`w-3.5 h-3.5 text-amber-400 ${isPlaying ? "animate-pulse" : "opacity-60"}`} />
+            <span className="text-xs font-medium text-white tracking-wide">
+              {isPlaying ? "Playing: " : "Tap to Play: "}
+              {PRESET_SONGS.find((s) => s.url === giftData.songQuery)?.title ||
+                (giftData.songQuery?.startsWith("http") ? "2027 Celebration 🎵" : "New Year Celebration 🎆")}
+            </span>
+          </motion.div>
+        )}
+
+        {/* 🎆 Isolated New Year 2027 Experience Engine */}
+        <NewYearExperience
+          giftData={giftData}
+          actualGiftId={actualGiftId || giftId}
+          onStartAudio={() => {
+            if (giftData?.tier !== "free" && audioRef.current) {
+              audioRef.current.play().then(() => setIsPlaying(true)).catch(console.warn);
+            }
+          }}
+        />
+
+        {/* Free Tier Floating Watermark Badge */}
+        {giftData?.tier === "free" && (
+          <a
+            href="/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-black/80 backdrop-blur-md border border-white/20 text-white text-xs font-semibold hover:bg-black/95 hover:scale-105 transition-all shadow-xl flex items-center gap-2"
+          >
+            <span>Made with <strong className="text-pink-400">LoveLink</strong></span>
+            <span className="text-white/40">•</span>
+            <span className="text-pink-300">Create yours free 💖</span>
+          </a>
+        )}
+      </div>
+    );
+  }
+
   // 💌 100% ISOLATED FREE TIER FLAT CARD (All other occasions — No 3D, No Trivia, No Music, No Reaction Booth)
   if (giftData?.tier === "free") {
     const heroPhoto = giftData?.photoUrls?.[0] || null;
@@ -1062,8 +1134,21 @@ export default function GiftViewer({ params }) {
     );
   }
 
+  const totalMainStages = (giftData?.questions ? giftData.questions.length : 0) + (giftData?.occasion === "proposal" ? 5 : 4) + 2;
+  const currentStageIndex = typeof stage === "number" ? Math.max(0, stage + 2) : 2;
+  const stageProgressPct = Math.min(100, Math.round((currentStageIndex / Math.max(1, totalMainStages)) * 100));
+
   return (
     <div className={`min-h-screen ${styles.bg} ${styles.text} ${styles.font} flex flex-col items-center justify-start md:justify-center py-10 px-4 sm:px-6 relative overflow-y-auto overflow-x-hidden transition-colors duration-1000 scroll-smooth`}>
+      {/* Seamless 2px Top Progress Hairline */}
+      <div className="fixed top-0 left-0 right-0 h-0.5 bg-black/5 dark:bg-white/10 z-50 pointer-events-none">
+        <motion.div
+          className={`h-full bg-gradient-to-r ${styles.accentGradient}`}
+          initial={{ width: 0 }}
+          animate={{ width: `${stageProgressPct}%` }}
+          transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+        />
+      </div>
       {/* Background Audio (Paid standard / VIP tiers only, and only when YouTube is not selected) */}
       {giftData?.tier !== "free" && !giftData?.songQuery?.includes("youtube") && (
         <audio 
@@ -1240,12 +1325,12 @@ export default function GiftViewer({ params }) {
             <div className="max-w-xl mx-auto">
               <h1 className={`text-3xl md:text-5xl ${styles.font} italic opacity-90 font-light leading-relaxed mb-6`}>
                 {giftData.occasion === 'family' 
-                  ? <>A walk down memory lane, crafted with love by <span className={`${styles.accentText} font-semibold`}>{giftData.creatorName}</span>.</>
+                  ? <>A tribute of appreciation &amp; gratitude, crafted by <span className={`${styles.accentText} font-semibold`}>{giftData.creatorName}</span>.</>
                   : <>{INTROS[(giftId?.length || 0) % INTROS.length]} <span className={`${styles.accentText} font-semibold`}>{giftData.creatorName}</span>.</>}
               </h1>
               <p className="text-lg opacity-80 mb-8 font-medium">
                 {giftData.occasion === 'family'
-                  ? "A journey back through our most cherished moments together."
+                  ? "Celebrating your impact, kindness, and every milestone you've inspired."
                   : "But before you can open it, you must prove your identity."}
               </p>
               <p className={`text-sm opacity-40 tracking-widest uppercase animate-pulse ${styles.font}`}>Tap anywhere to continue</p>
@@ -1276,7 +1361,7 @@ export default function GiftViewer({ params }) {
               <Clock className={`w-10 h-10 ${styles.accentText} animate-pulse`} />
             </div>
             <motion.button onClick={() => setStage('tc_1')} whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} className="bg-white text-black px-10 py-4 rounded-full font-bold shadow-[0_0_40px_rgba(255,255,255,0.2)]">
-              Open Time Capsule
+              Open Appreciation Tribute 🏆
             </motion.button>
           </motion.div>
         )}
@@ -1513,7 +1598,7 @@ export default function GiftViewer({ params }) {
         {stage === (giftData?.questions ? giftData.questions.length : 0) + 2 && (
           <motion.div key="reasons" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} transition={{duration:1}} className="w-full h-full flex flex-col items-center justify-center z-10 min-h-[60vh]">
             <h1 className={`text-3xl md:text-5xl ${styles.font} italic opacity-90 font-light mb-3 text-center`}>
-              {giftData?.occasion === "proposal" ? "My Promises to You..." : giftData?.occasion === "birthday" ? "My Birthday Wishes..." : giftData?.occasion === "family" ? "Things I Appreciate About You..." : "Why I love you..."}
+              {getSeasonalTemplateById(giftData?.occasion)?.reasonsHeading || (giftData?.occasion === "proposal" ? "My Promises to You..." : giftData?.occasion === "birthday" ? "My Birthday Wishes..." : giftData?.occasion === "family" ? "Things I Appreciate About You..." : "Why I love you...")}
             </h1>
             <p className="text-xs md:text-sm opacity-60 mb-10 text-center font-sans tracking-wide">
               Tap each bubble to reveal, or skip straight to the letter 💌
@@ -1595,9 +1680,20 @@ export default function GiftViewer({ params }) {
 
         {/* STAGE 5: FINAL LETTER */}
         {stage === (giftData?.questions ? giftData.questions.length : 0) + 3 && (
-          <motion.div key="letter" initial={{opacity:0, y:40}} animate={{opacity:1, y:0}} transition={{duration:1.5}} className={`w-full max-w-2xl bg-slate-100 dark:bg-black/60 backdrop-blur-2xl border ${styles.border} p-6 md:p-12 rounded-[3rem] shadow-2xl relative z-10 text-center mt-12 mb-12`}>
-            
-            
+          <motion.div key="letter" initial={{opacity:0, y:40}} animate={{opacity:1, y:0}} transition={{duration:1.5}} className={`w-full max-w-2xl bg-white/90 dark:bg-black/60 backdrop-blur-2xl border ${styles.border} p-6 md:p-12 rounded-[3rem] shadow-2xl relative z-10 text-center mt-12 mb-12`}>
+            {/* Lively Corner Stickers */}
+            <motion.span animate={{ rotate: [-8, 8, -8], y: [0, -4, 0] }} transition={{ duration: 3, repeat: Infinity }} className="absolute -top-4 -left-2 text-3xl sm:text-4xl select-none pointer-events-none drop-shadow">
+              {giftData?.occasion === "new-year" ? "🎆" : giftData?.occasion === "family" ? "🏆" : giftData?.occasion === "proposal" ? "💍" : "💌"}
+            </motion.span>
+            <motion.span animate={{ scale: [1, 1.15, 1], rotate: [8, 16, 8] }} transition={{ duration: 2.6, repeat: Infinity }} className="absolute -top-4 -right-2 text-2xl sm:text-3xl select-none pointer-events-none drop-shadow">
+              ✨
+            </motion.span>
+            <motion.span animate={{ y: [0, -4, 0], rotate: [-10, -2, -10] }} transition={{ duration: 3.4, repeat: Infinity }} className="absolute -bottom-3 -left-2 text-2xl sm:text-3xl select-none pointer-events-none drop-shadow">
+              {giftData?.occasion === "new-year" ? "🥂" : "🌹"}
+            </motion.span>
+            <motion.span animate={{ scale: [1, 1.12, 1], rotate: [6, -6, 6] }} transition={{ duration: 2.8, repeat: Infinity }} className="absolute -bottom-3 -right-2 text-2xl sm:text-3xl select-none pointer-events-none drop-shadow">
+              {giftData?.occasion === "new-year" ? "🚀" : "💕"}
+            </motion.span>
 
             <div className="relative z-10 flex flex-col items-center">
               
@@ -1610,6 +1706,28 @@ export default function GiftViewer({ params }) {
               <div className="text-base md:text-xl opacity-90 leading-loose whitespace-pre-wrap font-medium mb-12 text-left">
                 {giftData.letter}
               </div>
+
+              {/* Group Appreciation Signatures (Office / Team / Family Board) */}
+              {giftData?.occasion === "family" && giftData?.wishes?.length > 0 && (
+                <div className="w-full text-left mb-10 pt-6 border-t border-white/10 space-y-4">
+                  <h3 className={`text-lg font-bold ${styles.accentText} flex items-center gap-2`}>
+                    <span>🏆 Words of Appreciation ({giftData.wishes.length})</span>
+                  </h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {giftData.wishes.map((w, i) => (
+                      <div key={w.id || i} className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-2">
+                        {w.photoUrl && (
+                          <img src={w.photoUrl} alt={w.authorName} className="w-full h-32 object-cover rounded-xl mb-2" />
+                        )}
+                        <p className="text-sm italic opacity-90">"{w.message}"</p>
+                        <p className="text-xs font-semibold opacity-70">
+                          — {w.authorName}{w.relationship ? ` (${w.relationship})` : ""}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               
               <div className={`pt-8 border-t ${styles.border} text-right w-full`}>
                 <p className={`text-2xl ${styles.font} italic ${styles.accentText} whitespace-pre-wrap`}>
@@ -1618,7 +1736,7 @@ export default function GiftViewer({ params }) {
               </div>
               {(giftData?.tier !== "free" || giftData?.occasion === "proposal") && (
                 <div className="mt-12 w-full flex justify-center">
-                  <button onClick={() => setStage(prev => prev + 1)} className={`px-8 py-4 bg-gradient-to-r ${styles.accentGradient} rounded-full font-bold shadow-lg hover:scale-105 transition-transform text-slate-900 dark:text-white text-lg flex items-center justify-center gap-2`}>
+                  <button onClick={() => setStage(prev => prev + 1)} className={`px-8 py-4 bg-gradient-to-r ${styles.accentGradient} rounded-full font-bold shadow-lg hover:scale-105 transition-transform text-white text-lg flex items-center justify-center gap-2`}>
                     Continue <ArrowRight className="w-5 h-5" />
                   </button>
                 </div>
@@ -1704,17 +1822,17 @@ export default function GiftViewer({ params }) {
                   )}
 
                   <div className="relative my-4">
-                    <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-white/20"></div></div>
-                    <div className="relative flex justify-center text-sm"><span className="px-2 bg-black text-white/50">OR</span></div>
+                    <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-slate-200 dark:border-white/20"></div></div>
+                    <div className="relative flex justify-center text-sm"><span className="px-3 bg-white dark:bg-black text-slate-500 dark:text-white/50 rounded-full">OR</span></div>
                   </div>
                   
                   <textarea 
                     value={reactionText} 
                     onChange={e => setReactionText(e.target.value)} 
                     placeholder="Type a message instead..." 
-                    className="w-full bg-black/50 border border-white/20 rounded-xl p-4 text-white outline-none focus:border-pink-500 resize-none h-32"
+                    className="w-full bg-slate-50 dark:bg-black/50 border border-slate-200 dark:border-white/20 rounded-xl p-4 text-slate-900 dark:text-white placeholder:text-slate-400 outline-none focus:border-pink-500 resize-none h-32"
                   />
-                  <button onClick={() => submitReaction('text')} disabled={!reactionText || isSubmittingReaction} className="w-full py-4 bg-white text-black rounded-2xl font-bold disabled:opacity-50">
+                  <button onClick={() => submitReaction('text')} disabled={!reactionText || isSubmittingReaction} className="w-full py-4 bg-slate-900 text-white dark:bg-white dark:text-black rounded-2xl font-bold disabled:opacity-50 hover:opacity-90 transition-opacity">
                     {isSubmittingReaction ? "Sending..." : "Send Message"}
                   </button>
                 </div>

@@ -179,9 +179,10 @@ export default function JoinBirthdayBox() {
     );
   }
 
-  const recipientName = giftData.recipientName || "the Birthday Star";
+  const isAppreciation = giftData.occasion === "family";
+  const recipientName = giftData.recipientName || (isAppreciation ? "Someone Special" : "the Birthday Star");
   const creatorName = giftData.creatorName || "a close friend";
-  const birthdayAge = giftData.birthdayAge ? `${giftData.birthdayAge} ` : "";
+  const birthdayAge = !isAppreciation && giftData.birthdayAge ? `${giftData.birthdayAge} ` : "";
 
   return (
     <div className="min-h-screen bg-slate-950 text-white font-sans selection:bg-pink-500/30 flex flex-col justify-between">
@@ -203,14 +204,25 @@ export default function JoinBirthdayBox() {
         {/* Header Hero */}
         <div className="text-center mb-8">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-pink-500/10 border border-pink-500/20 text-pink-400 text-xs font-semibold uppercase tracking-wider mb-3">
-            <Cake className="w-4 h-4 text-amber-400" />
-            <span>{birthdayAge}Birthday Celebration</span>
+            {isAppreciation ? (
+              <span>🏆 Team &amp; Friends Appreciation</span>
+            ) : (
+              <>
+                <Cake className="w-4 h-4 text-amber-400" />
+                <span>{birthdayAge}Birthday Celebration</span>
+              </>
+            )}
           </div>
           <h1 className="text-3xl sm:text-4xl font-serif italic font-bold mb-2 text-white">
-            Sign {recipientName}&apos;s 3D Birthday Box 🎂
+            {isAppreciation
+              ? `Sign ${recipientName}'s Appreciation Board 🏆`
+              : `Sign ${recipientName}'s 3D Birthday Box 🎂`}
           </h1>
           <p className="text-sm text-slate-300/80 max-w-md mx-auto">
-            Organized by <span className="text-pink-400 font-semibold">{creatorName}</span>. Add your photo, inside joke, or heartfelt birthday wish to seal inside their interactive 3D box!
+            Organized by <span className="text-pink-400 font-semibold">{creatorName}</span>.{" "}
+            {isAppreciation
+              ? "Add a photo, thank-you note, or congratulatory message for their appreciation keepsake!"
+              : "Add your photo, inside joke, or heartfelt birthday wish to seal inside their interactive 3D box!"}
           </p>
         </div>
 
@@ -285,7 +297,7 @@ export default function JoinBirthdayBox() {
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-                    Your Birthday Wish / Toast *
+                    {isAppreciation ? "Your Appreciation / Congrats Note *" : "Your Birthday Wish / Toast *"}
                   </label>
                   <span className="text-[10px] text-pink-400 font-mono">Will be revealed in 3D</span>
                 </div>
@@ -294,20 +306,33 @@ export default function JoinBirthdayBox() {
                   rows={4}
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
-                  placeholder={`Write your birthday message, inside joke, or blessing for ${recipientName}...`}
+                  placeholder={
+                    isAppreciation
+                      ? `Write your thank-you, congrats, or appreciation note for ${recipientName}...`
+                      : `Write your birthday message, inside joke, or blessing for ${recipientName}...`
+                  }
                   className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder-slate-500 focus:border-pink-500 outline-none transition-colors resize-none leading-relaxed"
                 />
 
                 {/* Quick 1-Click Stickers / Inspiration */}
                 <div className="flex flex-wrap items-center gap-1.5 pt-1">
                   <span className="text-[10px] text-slate-400 mr-1">Quick add:</span>
-                  {[
-                    "Happy Birthday legend! 👑",
-                    "To more wild stories & unforgettable nights! 🥂",
-                    "Keep shining and inspiring everyone! ✨",
-                    "Never stop laughing at your own jokes 😂",
-                    "May all your biggest dreams come true this year! 🚀",
-                  ].map((phrase, idx) => (
+                  {(isAppreciation
+                    ? [
+                        "Thank you for your leadership and guidance! 🌟",
+                        "We appreciate everything you do for the team! 🙌",
+                        "So grateful to have you as a mentor and role model! 🏆",
+                        "Congratulations — truly well deserved! 🎉",
+                        "Thank you for always supporting and believing in us! 💛",
+                      ]
+                    : [
+                        "Happy Birthday legend! 👑",
+                        "To more wild stories & unforgettable nights! 🥂",
+                        "Keep shining and inspiring everyone! ✨",
+                        "Never stop laughing at your own jokes 😂",
+                        "May all your biggest dreams come true this year! 🚀",
+                      ]
+                  ).map((phrase, idx) => (
                     <button
                       key={idx}
                       type="button"

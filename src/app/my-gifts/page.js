@@ -574,12 +574,9 @@ export default function MyGifts() {
 
               <button 
                 onClick={() => {
-                  const printContent = document.getElementById('lovecard-print-area').innerHTML;
-                  const originalContent = document.body.innerHTML;
-                  document.body.innerHTML = `<div style="display:flex; justify-content:center; align-items:center; height:100vh; padding:40px;">${printContent}</div>`;
+                  document.body.classList.add("printing-lovecard");
                   window.print();
-                  document.body.innerHTML = originalContent;
-                  window.location.reload();
+                  document.body.classList.remove("printing-lovecard");
                 }}
                 className="w-full py-4 bg-slate-900 text-white dark:bg-white dark:text-black rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-slate-800 dark:hover:bg-gray-200 transition-colors shadow-lg shadow-black/10"
               >

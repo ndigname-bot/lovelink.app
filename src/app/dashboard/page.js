@@ -12,6 +12,8 @@ import { PhotoUploader } from "../../components/PhotoUploader";
 import { TriviaBuilder } from "../../components/TriviaBuilder";
 import { MusicSelector } from "../../components/MusicSelector";
 import { generateUniqueSlug } from "../../lib/slug";
+import { QUICK_IDEAS_BY_OCCASION, LETTER_STARTERS_BY_OCCASION } from "../../lib/occasionTemplates";
+import { getActiveSeasonalTemplate } from "../../lib/seasonalTemplates";
 
 import { onAuthStateChanged } from "firebase/auth";
 
@@ -185,8 +187,16 @@ export default function Dashboard() {
   };
 
   const handlePreview = () => {
-    localStorage.setItem("lovelink_draft", JSON.stringify({ ...formData,
-        songQuery: formData.songQuery, photoUrls: photoPreviews }));
+    const isFree = (formData.tier || "standard") === "free";
+    localStorage.setItem(
+      "lovelink_draft",
+      JSON.stringify({
+        ...formData,
+        songQuery: isFree ? "" : formData.songQuery,
+        photoUrls: isFree ? photoPreviews.slice(0, 1) : photoPreviews,
+        photoCaptions: isFree ? (formData.photoCaptions || []).slice(0, 1) : formData.photoCaptions,
+      })
+    );
     window.open("/gift/draft", "_blank");
   };
 
@@ -292,9 +302,12 @@ export default function Dashboard() {
             recipientName: lockedRecipientName, // Enforce original recipient name
             slug: lockedSlug, // Enforce original slug
             occasion: lockedOccasion, // Enforce original occasion
-            ...(photoUrls.length > 0 && { photoUrls: isMultiSub ? photoUrls.slice(0, 4) : photoUrls }), 
-            hasSubPhotos: photoUrls.length > 0 ? isMultiSub : existingHasSubPhotos,
-            songQuery: finalSongUrl,
+            ...(photoUrls.length > 0 && {
+              photoUrls: isFreeTier ? photoUrls.slice(0, 1) : (isMultiSub ? photoUrls.slice(0, 4) : photoUrls),
+            }),
+            ...(isFreeTier && { photoCaptions: (formData.photoCaptions || []).slice(0, 1) }),
+            hasSubPhotos: !isFreeTier && (photoUrls.length > 0 ? isMultiSub : existingHasSubPhotos),
+            songQuery: isFreeTier ? "" : finalSongUrl,
             updatedAt: serverTimestamp(),
           });
           
@@ -445,13 +458,14 @@ export default function Dashboard() {
                     </span>
                   )}
                 </div>
-                <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
                   {[
+                    ...(getActiveSeasonalTemplate() ? [{ ...getActiveSeasonalTemplate(), isSeasonal: true }] : []),
                     { id: 'standard', name: 'Just Because', emoji: '💌' },
                     { id: 'birthday', name: 'Birthday', emoji: '🎂' },
                     { id: 'anniversary', name: 'Anniversary', emoji: '🥂' },
                     { id: 'proposal', name: 'Proposal', emoji: '💍' },
-                    { id: 'family', name: 'Family (Time Capsule)', emoji: '🕰️' }
+                    { id: 'family', name: 'Appreciation', emoji: '🏆' }
                   ].map(occ => (
                     <button 
                       key={occ.id} 
@@ -475,17 +489,26 @@ export default function Dashboard() {
                     >
                       <span className="text-2xl">{occ.emoji}</span>
                       <span className="text-xs font-bold uppercase tracking-wider text-center">{occ.name}</span>
+                      {occ.isSeasonal && !isEditing && (
+                        <span className="absolute -top-3 bg-gradient-to-r from-emerald-500 to-amber-500 text-white text-[9px] px-2 py-1 rounded-full shadow-lg font-bold whitespace-nowrap">
+                          ✨ Seasonal
+                        </span>
+                      )}
                       {occ.id === "family" && !isEditing && <span className="absolute -top-3 bg-pink-500 text-white text-[9px] px-2 py-1 rounded-full animate-bounce shadow-lg shadow-pink-500/50">Recommended</span>}
                     </button>
                   ))}
                 </div>
 
-                {/* Birthday-Specific Format & Milestone Options */}
-                {formData.occasion === "birthday" && (
+                {/* Birthday & Appreciation Group / Solo Format Options */}
+                {(formData.occasion === "birthday" || formData.occasion === "family") && (
                   <div className="space-y-4 pt-4 border-t border-slate-200 dark:border-white/10">
                     <div className="space-y-2">
                       <label className="text-sm font-semibold text-slate-800 dark:text-white flex items-center justify-between">
-                        <span>Birthday Celebration Type</span>
+                        <span>
+                          {formData.occasion === "family"
+                            ? "Appreciation & Congrats Format"
+                            : "Birthday Celebration Type"}
+                        </span>
                         <span className="text-[10px] font-bold uppercase tracking-wider text-amber-500 bg-amber-500/10 px-2.5 py-0.5 rounded-full border border-amber-500/20">
                           Kudoboard Mode
                         </span>
@@ -501,11 +524,15 @@ export default function Dashboard() {
                           }`}
                         >
                           <div className="flex items-center gap-2 mb-1">
-                            <span className="text-xl">🎁</span>
-                            <span className="text-sm font-bold text-slate-900 dark:text-white">Solo Keepsake (Just Me)</span>
+                            <span className="text-xl">{formData.occasion === "family" ? "🏆" : "🎁"}</span>
+                            <span className="text-sm font-bold text-slate-900 dark:text-white">
+                              {formData.occasion === "family" ? "1-on-1 Appreciation (Just Me)" : "Solo Keepsake (Just Me)"}
+                            </span>
                           </div>
                           <p className="text-xs text-slate-500 dark:text-gray-400">
-                            Personal 1-on-1 package with your photos, 3 wishes, and heartfelt birthday toast.
+                            {formData.occasion === "family"
+                              ? "Personal tribute for a boss, mentor, role model, or family member."
+                              : "Personal 1-on-1 package with your photos, 3 wishes, and heartfelt birthday toast."}
                           </p>
                         </button>
 
@@ -519,16 +546,21 @@ export default function Dashboard() {
                           }`}
                         >
                           <div className="flex items-center gap-2 mb-1">
-                            <span className="text-xl">🎉</span>
-                            <span className="text-sm font-bold text-slate-900 dark:text-white">Squad Tribute (Group Card)</span>
+                            <span className="text-xl">{formData.occasion === "family" ? "🏢" : "🎉"}</span>
+                            <span className="text-sm font-bold text-slate-900 dark:text-white">
+                              {formData.occasion === "family" ? "Team / Group Appreciation" : "Squad Tribute (Group Card)"}
+                            </span>
                           </div>
                           <p className="text-xs text-slate-500 dark:text-gray-400">
-                            Multi-contributor! Get a shareable WhatsApp link so friends &amp; coworkers can sign with cards.
+                            {formData.occasion === "family"
+                              ? "Perfect for offices & teams! Share a link so coworkers or family can all sign & congratulate together."
+                              : "Multi-contributor! Get a shareable WhatsApp link so friends & coworkers can sign with cards."}
                           </p>
                         </button>
                       </div>
                     </div>
 
+                    {formData.occasion === "birthday" && (
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
                         <label className="text-sm font-medium text-slate-600 dark:text-gray-300">
@@ -558,6 +590,7 @@ export default function Dashboard() {
                         </div>
                       </div>
                     </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -566,7 +599,7 @@ export default function Dashboard() {
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <label className="text-sm font-medium text-slate-600 dark:text-gray-300">
-                      {formData.occasion === "birthday" ? "Who is the Birthday Star? 🎂" : formData.occasion === "proposal" ? "Who are you proposing to? 💍" : formData.occasion === "family" ? "Who is this family keepsake for? 🕰️" : "Who is this for?"}
+                      {formData.occasion === "birthday" ? "Who is the Birthday Star? 🎂" : formData.occasion === "proposal" ? "Who are you proposing to? 💍" : formData.occasion === "family" ? "Who are you appreciating / congratulating? 🏆" : "Who is this for?"}
                     </label>
                     {isEditing && (
                       <span className="text-[11px] font-semibold text-amber-500 bg-amber-500/10 px-2.5 py-0.5 rounded-full border border-amber-500/20 flex items-center gap-1">
@@ -598,7 +631,7 @@ export default function Dashboard() {
                 </div>
                 <div className="space-y-3">
                   <label className="text-sm font-medium text-slate-600 dark:text-gray-300">
-                    {formData.occasion === "birthday" && formData.giftMode === "group" ? "Your Name / Organizer Name" : "Your Name / Nickname"}
+                    {(formData.occasion === "birthday" || formData.occasion === "family") && formData.giftMode === "group" ? "Your Name / Organizer / Team Name" : "Your Name / Nickname"}
                   </label>
                   <input type="text" value={formData.creatorName} onChange={(e) => updateForm('creatorName', e.target.value)} placeholder="e.g. John or Team Marketing" className="w-full bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl px-4 py-3 text-slate-900 dark:text-white focus:border-pink-500 outline-none" />
                 </div>
@@ -747,30 +780,35 @@ export default function Dashboard() {
                   )}
                 </div>
 
-                {/* 1-Click Birthday Wish Quick-Fill Suggestions */}
-                {formData.occasion === "birthday" && (
+                {/* 1-Click Quick-Fill Suggestions (Tailored per Occasion) */}
+                {(QUICK_IDEAS_BY_OCCASION[formData.occasion] || QUICK_IDEAS_BY_OCCASION.standard) && (
                   <div className="flex flex-wrap items-center gap-1.5 p-3 rounded-2xl bg-amber-500/5 border border-amber-500/15">
                     <span className="text-[11px] text-amber-600 dark:text-amber-400 font-medium mr-1 flex items-center gap-1">
                       <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                      <span>Quick wish ideas:</span>
+                      <span>
+                        {formData.occasion === "birthday"
+                          ? "Quick wish ideas:"
+                          : formData.occasion === "anniversary"
+                          ? "Quick chapter ideas:"
+                          : formData.occasion === "proposal"
+                          ? "Quick promise ideas:"
+                          : formData.occasion === "family"
+                          ? "Quick appreciation ideas:"
+                          : "Quick reason ideas:"}
+                      </span>
                     </span>
-                    {[
-                      "May this year bring that massive dream win you've worked for! 🚀",
-                      "Never stop laughing at your own unhinged jokes 😂",
-                      "Unlimited travels, glowing health, and zero hangovers! ✈️",
-                      "Keep glowing and inspiring everyone around you! 🌟",
-                    ].map((wishIdea, idx) => (
+                    {(QUICK_IDEAS_BY_OCCASION[formData.occasion] || QUICK_IDEAS_BY_OCCASION.standard).map((idea, idx) => (
                       <button
                         key={idx}
                         type="button"
                         onClick={() => {
                           const emptyIndex = formData.reasons.findIndex((r) => !r.trim());
                           const targetIdx = emptyIndex !== -1 ? emptyIndex : idx % 3;
-                          updateReason(targetIdx, wishIdea);
+                          updateReason(targetIdx, idea);
                         }}
                         className="text-[11px] bg-white dark:bg-white/10 hover:bg-amber-500 hover:text-white border border-slate-200 dark:border-white/10 rounded-full px-2.5 py-1 text-slate-700 dark:text-gray-300 transition-all font-normal"
                       >
-                        {wishIdea}
+                        {idea}
                       </button>
                     ))}
                   </div>
@@ -811,7 +849,7 @@ export default function Dashboard() {
                         : formData.occasion === "birthday" 
                         ? "The Birthday Toast & Card Message" 
                         : formData.occasion === "family"
-                        ? "Family Keepsake Letter"
+                        ? "Appreciation & Congrats Letter"
                         : "Final Love Letter"}
                     </span>
                   </label>
@@ -822,37 +860,22 @@ export default function Dashboard() {
                   )}
                 </div>
 
-                {/* Birthday Toast Tone Starters */}
-                {formData.occasion === "birthday" && (
+                {/* Pre-Message Tone Starters (Tailored per Occasion) */}
+                {(LETTER_STARTERS_BY_OCCASION[formData.occasion] || LETTER_STARTERS_BY_OCCASION.standard) && (
                   <div className="space-y-2">
                     <span className="text-xs text-slate-500 dark:text-gray-400">Choose a starter tone to pre-fill your message:</span>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => updateForm('letter', `Happy Birthday to one of the most incredible humans on this planet! 🥂\n\nWatching you grow, chase your dreams, and make everyone around you smile is an absolute gift. Here is to another year of massive breakthroughs, genuine happiness, and memories we'll talk about forever.\n\nLove you always!`)}
-                        className="p-3 rounded-xl border border-pink-500/30 bg-pink-500/5 hover:bg-pink-500/15 text-left transition-all"
-                      >
-                        <div className="font-bold text-xs text-pink-500">🥂 Heartfelt & Warm</div>
-                        <div className="text-[10px] text-slate-400 mt-0.5 line-clamp-1">Happy Birthday to one of the most incredible...</div>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => updateForm('letter', `Happy Birthday! 🤪 Another year older, zero percent wiser!\n\nHonestly, I don't know how the world survives the chaotic energy we bring when we're together, but I wouldn't trade our friendship for anything in the world. May your day be filled with cake, laughs, and zero hangovers.\n\nLet's celebrate!`)}
-                        className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/5 hover:bg-amber-500/15 text-left transition-all"
-                      >
-                        <div className="font-bold text-xs text-amber-500">🤪 Hilarious Roast</div>
-                        <div className="text-[10px] text-slate-400 mt-0.5 line-clamp-1">Another year older, zero percent wiser...</div>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => updateForm('letter', `HAPPY BIRTHDAY TO A TRUE LEGEND! 🌟\n\nToday is all about celebrating YOU and how far you've come. You inspire everyone around you to aim higher and dream bigger. May this new chapter bring you every ounce of success and happiness you deserve.\n\nThe best is yet to come!`)}
-                        className="p-3 rounded-xl border border-purple-500/30 bg-purple-500/5 hover:bg-purple-500/15 text-left transition-all"
-                      >
-                        <div className="font-bold text-xs text-purple-400">🌟 Hype & Motivation</div>
-                        <div className="text-[10px] text-slate-400 mt-0.5 line-clamp-1">Today is all about celebrating YOU...</div>
-                      </button>
+                      {(LETTER_STARTERS_BY_OCCASION[formData.occasion] || LETTER_STARTERS_BY_OCCASION.standard).map((starter, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => updateForm('letter', starter.text)}
+                          className={`p-3 rounded-xl border text-left transition-all ${starter.toneClass}`}
+                        >
+                          <div className="font-bold text-xs">{starter.label}</div>
+                          <div className="text-[10px] text-slate-400 mt-0.5 line-clamp-1">{starter.preview}</div>
+                        </button>
+                      ))}
                     </div>
                   </div>
                 )}
