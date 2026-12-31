@@ -3,14 +3,13 @@
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  Sparkles,
   Camera,
   Send,
   Video,
   CheckCircle2,
   ArrowRight,
-  ChevronLeft,
-  ChevronRight,
+  Pause,
+  Play,
   X,
   RotateCw,
 } from "lucide-react";
@@ -19,17 +18,22 @@ import { db } from "../lib/firebase";
 import { doc, updateDoc } from "firebase/firestore";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 🎆 NEW YEAR 2027 EXPERIENCE — 100% Isolated, Zero Bleed into Other Occasions
-// Scenes (Standard/VIP): countdown-intro → sky-lanterns → rewind-lane → champagne-letter → reaction-booth
-// Free tier: flat-card (skips all interactive scenes, no audio, no booth)
+// 🎆 NEW YEAR 2027 EXPERIENCE — 100% Isolated & Unique Flow
+// Scenes (Standard/VIP):
+//   1. countdown-intro  (Tap to ring in 2027)
+//   2. sky-lanterns     (5 free-floating lanterns across screen; closing reveals WELCOME -> TO -> 20 -> 27 -> 0 drops lower!)
+//   3. rewind-lane      (Images of the past appear slowly one by one)
+//   4. finale-letter    (Big seamless HAPPY NEW YEAR popup + confetti + Final Letter with stickers)
+//   5. reaction-booth   (Video + text reply to creator's inbox)
+// Free tier: flat-card (no countdown, no lanterns, no music, no reaction booth)
 // ─────────────────────────────────────────────────────────────────────────────
 
 const LANTERN_WISHES = (giftData) => [
   {
     id: 0,
     icon: "🥂",
-    title: "2026 Highlight I",
-    subtitle: "Looking Back",
+    title: "2026 Highlight",
+    subtitle: "Memory I",
     text:
       giftData?.reasons?.[0] ||
       "Every laugh, late night, and quiet win we shared in 2026 is a memory I will always treasure.",
@@ -37,8 +41,8 @@ const LANTERN_WISHES = (giftData) => [
   {
     id: 1,
     icon: "✨",
-    title: "2027 Blessing II",
-    subtitle: "New Chapter",
+    title: "2027 Blessing",
+    subtitle: "Hope II",
     text:
       giftData?.reasons?.[1] ||
       "May 2027 bring you calm mornings, bold breakthroughs, and peace in everything you touch.",
@@ -46,8 +50,8 @@ const LANTERN_WISHES = (giftData) => [
   {
     id: 2,
     icon: "🚀",
-    title: "2027 Dream III",
-    subtitle: "Big Wins Ahead",
+    title: "Big Wins Ahead",
+    subtitle: "Dream III",
     text:
       giftData?.reasons?.[2] ||
       "Here is to watching every single goal you worked toward in 2026 unfold in 2027.",
@@ -55,30 +59,38 @@ const LANTERN_WISHES = (giftData) => [
   {
     id: 3,
     icon: "🌟",
-    title: "Light for the Year",
-    subtitle: "Health & Joy",
+    title: "Health & Light",
+    subtitle: "Wish IV",
     text: "May every room you walk into this year reflect back the warmth and kindness you give.",
   },
   {
     id: 4,
     icon: "🎆",
-    title: "Golden 2027 Toast",
+    title: "Into the New Year",
     subtitle: "Final Lantern",
     text: "365 brand-new pages waiting to be written — and I'm cheering for you on every single one.",
   },
 ];
 
-// Gentle gold ember backdrop (client-mounted to avoid hydration mismatch)
+// Free-floating paths across the entire viewport (not fixed in a circle/pentagon)
+const FLOATING_PATHS = [
+  { left: "14%", top: "28%", dx: [0, 48, -18, 22, 0], dy: [0, -34, 24, -18, 0], dur: 11 },
+  { left: "74%", top: "24%", dx: [0, -52, 20, -28, 0], dy: [0, 32, -26, 18, 0], dur: 13 },
+  { left: "22%", top: "68%", dx: [0, 56, -24, 34, 0], dy: [0, -40, 16, -24, 0], dur: 12 },
+  { left: "78%", top: "64%", dx: [0, -46, 26, -18, 0], dy: [0, -30, 26, -16, 0], dur: 10.5 },
+  { left: "48%", top: "48%", dx: [0, 38, -42, 16, 0], dy: [0, -36, 22, -28, 0], dur: 14 },
+];
+
 function GoldEmbers() {
   const [embers, setEmbers] = useState([]);
 
   useEffect(() => {
     setEmbers(
-      Array.from({ length: 42 }, (_, i) => ({
+      Array.from({ length: 40 }, (_, i) => ({
         id: i,
         x: Math.random() * 100,
         y: Math.random() * 100,
-        size: Math.random() * 2.8 + 0.8,
+        size: Math.random() * 2.6 + 0.8,
         duration: Math.random() * 4 + 3,
         delay: Math.random() * 3,
       }))
@@ -100,14 +112,6 @@ function GoldEmbers() {
   );
 }
 
-const LANTERN_POSITIONS = [
-  { x: 50, y: 16 },
-  { x: 82, y: 36 },
-  { x: 70, y: 74 },
-  { x: 30, y: 74 },
-  { x: 18, y: 36 },
-];
-
 const SCENE_TRANSITION = { duration: 1.0, ease: [0.22, 1, 0.36, 1] };
 
 export default function NewYearExperience({ giftData, actualGiftId, onStartAudio }) {
@@ -125,21 +129,23 @@ export default function NewYearExperience({ giftData, actualGiftId, onStartAudio
   const [scene, setScene] = useState(isFree ? "flat-card" : "countdown-intro");
   const [hasInteracted, setHasInteracted] = useState(false);
 
-  // Countdown state: null | 3 | 2 | 1 | "2027!"
+  // Countdown intro
   const [countdownStep, setCountdownStep] = useState(null);
 
-  // Sky Lanterns state
+  // Sky Lanterns & Word Reveal state
   const wishes = LANTERN_WISHES(giftData);
   const [litLanterns, setLitLanterns] = useState({ 0: false, 1: false, 2: false, 3: false, 4: false });
   const [activeLantern, setActiveLantern] = useState(null);
-  const allLit = Object.values(litLanterns).every(Boolean);
+  // Count increments when a lantern modal is CLOSED: 1=WELCOME, 2=TO, 3=20, 4=27, 5=zero drops down!
+  const [closedCount, setClosedCount] = useState(0);
+  const [zeroDropped, setZeroDropped] = useState(false);
 
-  // 2026 Rewind Photo state
+  // Slow One-by-One Past Memories state
   const [photoIdx, setPhotoIdx] = useState(0);
-  const [photoFlipping, setPhotoFlipping] = useState(false);
+  const [isPhotoPaused, setIsPhotoPaused] = useState(false);
 
-  // Champagne Letter state
-  const [isLetterOpen, setIsLetterOpen] = useState(false);
+  // Finale + Letter state
+  const [showLetterCard, setShowLetterCard] = useState(false);
 
   // Reaction Booth state
   const [isRecording, setIsRecording] = useState(false);
@@ -169,6 +175,30 @@ export default function NewYearExperience({ giftData, actualGiftId, onStartAudio
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
+  }, [scene]);
+
+  // Auto-advance past photos slowly one by one in rewind-lane
+  useEffect(() => {
+    if (scene !== "rewind-lane" || isPhotoPaused || photoUrls.length === 0) return;
+
+    const timer = setTimeout(() => {
+      if (photoIdx < photoUrls.length - 1) {
+        setPhotoIdx((prev) => prev + 1);
+      } else {
+        fireGoldFireworks();
+        setScene("finale-letter");
+      }
+    }, 4500);
+
+    return () => clearTimeout(timer);
+  }, [scene, photoIdx, isPhotoPaused, photoUrls.length]);
+
+  // Reveal Final Letter smoothly right after HAPPY NEW YEAR banner pops up
+  useEffect(() => {
+    if (scene !== "finale-letter") return;
+    fireGoldFireworks();
+    const t = setTimeout(() => setShowLetterCard(true), 1200);
+    return () => clearTimeout(t);
   }, [scene]);
 
   const handleFirstInteraction = () => {
@@ -201,15 +231,15 @@ export default function NewYearExperience({ giftData, actualGiftId, onStartAudio
   const fireGoldFireworks = () => {
     try {
       confetti({
-        particleCount: 110,
-        spread: 100,
+        particleCount: 120,
+        spread: 110,
         origin: { y: 0.5 },
         colors: ["#fde047", "#f59e0b", "#ec4899", "#ffffff"],
       });
       setTimeout(() => {
-        confetti({ particleCount: 55, angle: 60, spread: 70, origin: { x: 0, y: 0.6 }, colors: ["#fde047", "#f59e0b"] });
-        confetti({ particleCount: 55, angle: 120, spread: 70, origin: { x: 1, y: 0.6 }, colors: ["#fde047", "#ec4899"] });
-      }, 260);
+        confetti({ particleCount: 60, angle: 60, spread: 75, origin: { x: 0, y: 0.6 }, colors: ["#fde047", "#f59e0b"] });
+        confetti({ particleCount: 60, angle: 120, spread: 75, origin: { x: 1, y: 0.6 }, colors: ["#fde047", "#ec4899"] });
+      }, 280);
     } catch (e) {}
   };
 
@@ -229,33 +259,43 @@ export default function NewYearExperience({ giftData, actualGiftId, onStartAudio
   };
 
   const handleLanternTap = (idx) => {
+    setActiveLantern({ idx, wasNew: !litLanterns[idx] });
     if (!litLanterns[idx]) {
       setLitLanterns((prev) => ({ ...prev, [idx]: true }));
       try {
         confetti({
-          particleCount: 50,
-          spread: 75,
+          particleCount: 45,
+          spread: 70,
           origin: { y: 0.5 },
-          colors: ["#fde047", "#f59e0b", "#fbbf24", "#ffffff"],
+          colors: ["#fde047", "#f59e0b", "#ffffff"],
         });
       } catch (e) {}
     }
-    setActiveLantern(idx);
   };
 
-  const goNextPhoto = () => {
-    setPhotoFlipping(true);
-    setTimeout(() => {
-      setPhotoIdx((p) => Math.min(p + 1, photoUrls.length - 1));
-      setPhotoFlipping(false);
-    }, 400);
-  };
-  const goPrevPhoto = () => {
-    setPhotoFlipping(true);
-    setTimeout(() => {
-      setPhotoIdx((p) => Math.max(p - 1, 0));
-      setPhotoFlipping(false);
-    }, 400);
+  const handleCloseLanternModal = () => {
+    if (!activeLantern) return;
+    const wasNew = activeLantern.wasNew;
+    setActiveLantern(null);
+
+    if (wasNew) {
+      setClosedCount((prev) => {
+        const next = prev + 1;
+        if (next === 5) {
+          // 5th lantern closed: drop the '0' lower, then smoothly advance to past memories / finale
+          setTimeout(() => setZeroDropped(true), 250);
+          setTimeout(() => {
+            if (photoUrls.length > 0) {
+              setPhotoIdx(0);
+              setScene("rewind-lane");
+            } else {
+              setScene("finale-letter");
+            }
+          }, 2100);
+        }
+        return next;
+      });
+    }
   };
 
   // Reaction Booth handlers (cross-browser + compressed <= 900KB)
@@ -406,8 +446,8 @@ export default function NewYearExperience({ giftData, actualGiftId, onStartAudio
   const sceneProgressMap = {
     "countdown-intro": 20,
     "sky-lanterns": 45,
-    "rewind-lane": 68,
-    "champagne-letter": 85,
+    "rewind-lane": 70,
+    "finale-letter": 88,
     "reaction-booth": 100,
   };
 
@@ -490,7 +530,7 @@ export default function NewYearExperience({ giftData, actualGiftId, onStartAudio
           </motion.div>
         )}
 
-        {/* ── SCENE 2: 5 FLOATING SKY LANTERNS ─────────────────────────────── */}
+        {/* ── SCENE 2: FREE-FLOATING SKY LANTERNS + WORD REVEAL ────────────── */}
         {scene === "sky-lanterns" && (
           <motion.div
             key="sky-lanterns"
@@ -498,65 +538,115 @@ export default function NewYearExperience({ giftData, actualGiftId, onStartAudio
             animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
             exit={{ opacity: 0, scale: 1.03, filter: "blur(10px)" }}
             transition={SCENE_TRANSITION}
-            className="relative z-10 w-full min-h-[92vh] flex flex-col items-center justify-center px-4 py-10"
+            className="relative z-10 w-full min-h-[92vh] flex flex-col items-center justify-between px-4 py-14 overflow-hidden"
           >
-            <div className="text-center mb-4">
-              <p className="text-xs uppercase tracking-widest text-amber-400 font-semibold mb-1">
-                2027 Wishes &amp; Highlights
+            {/* Progressive Word Reveal Banner: WELCOME -> TO -> 20 -> 27 (and the '0' drops lower on 5th!) */}
+            <div className="relative z-20 text-center space-y-2 mt-4">
+              <p className="text-[11px] uppercase tracking-widest text-amber-300/80 font-semibold">
+                Tap each floating lantern ({closedCount} / 5)
               </p>
-              <h2 className="text-2xl font-serif italic font-bold text-white">Light the 5 Sky Lanterns 🏮</h2>
-              <p className="text-xs text-white/50 mt-1">
-                {Object.values(litLanterns).filter(Boolean).length} / {wishes.length} lanterns lit
-              </p>
+
+              <div className="min-h-[56px] flex items-center justify-center flex-wrap gap-3 text-2xl sm:text-4xl font-serif italic font-black tracking-wide">
+                {closedCount >= 1 && (
+                  <motion.span
+                    initial={{ opacity: 0, y: -14, scale: 0.8 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{ duration: 0.6 }}
+                    className="bg-gradient-to-r from-amber-200 to-yellow-400 bg-clip-text text-transparent drop-shadow"
+                  >
+                    WELCOME
+                  </motion.span>
+                )}
+                {closedCount >= 2 && (
+                  <motion.span
+                    initial={{ opacity: 0, y: -14, scale: 0.8 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{ duration: 0.6 }}
+                    className="text-pink-300 drop-shadow"
+                  >
+                    TO
+                  </motion.span>
+                )}
+                {closedCount >= 3 && (
+                  <motion.span
+                    initial={{ opacity: 0, y: -14, scale: 0.8 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{ duration: 0.6 }}
+                    className="inline-flex items-baseline text-amber-300 drop-shadow"
+                  >
+                    <span>2</span>
+                    <motion.span
+                      animate={
+                        zeroDropped
+                          ? { y: 34, rotate: -14, opacity: 0.65, scale: 0.92 }
+                          : { y: 0, rotate: 0, opacity: 1, scale: 1 }
+                      }
+                      transition={{ type: "spring", stiffness: 160, damping: 12 }}
+                      className="inline-block"
+                    >
+                      0
+                    </motion.span>
+                  </motion.span>
+                )}
+                {closedCount >= 4 && (
+                  <motion.span
+                    initial={{ opacity: 0, y: -14, scale: 0.8 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{ duration: 0.6 }}
+                    className="bg-gradient-to-r from-yellow-300 via-amber-400 to-pink-400 bg-clip-text text-transparent drop-shadow"
+                  >
+                    27
+                  </motion.span>
+                )}
+              </div>
             </div>
 
-            <div className="relative w-[310px] h-[300px]">
+            {/* Free-Floating Lanterns Across the Entire Screen */}
+            <div className="relative w-full max-w-2xl h-[56vh]">
               {wishes.map((w, idx) => {
-                const pos = LANTERN_POSITIONS[idx];
+                const path = FLOATING_PATHS[idx];
                 const isLit = litLanterns[idx];
                 return (
                   <motion.button
                     key={w.id}
                     type="button"
                     onClick={() => handleLanternTap(idx)}
-                    style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
-                    animate={{ y: [0, -8, 0] }}
-                    transition={{ duration: 3 + idx * 0.4, repeat: Infinity, ease: "easeInOut" }}
-                    whileTap={{ scale: 0.9 }}
-                    className={`absolute -translate-x-1/2 -translate-y-1/2 w-16 h-20 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                    style={{ left: path.left, top: path.top }}
+                    animate={{
+                      x: path.dx,
+                      y: path.dy,
+                      rotate: [-3, 3, -2, 2, -3],
+                    }}
+                    transition={{
+                      duration: path.dur,
+                      repeat: Infinity,
+                      ease: "easeInOut",
+                    }}
+                    whileTap={{ scale: 0.88 }}
+                    className={`absolute -translate-x-1/2 -translate-y-1/2 w-16 h-20 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer z-20 ${
                       isLit
-                        ? "bg-gradient-to-b from-amber-300/90 via-orange-400/85 to-rose-500/80 border-amber-200 shadow-[0_0_28px_rgba(251,191,36,0.75)] text-slate-950"
-                        : "bg-white/5 border-white/20 hover:border-amber-300/60 text-white/75 backdrop-blur-md"
+                        ? "bg-gradient-to-b from-amber-300/95 via-orange-400/90 to-rose-500/85 border-amber-200 shadow-[0_0_32px_rgba(251,191,36,0.85)] text-slate-950"
+                        : "bg-amber-500/10 border-amber-300/35 hover:border-amber-200 shadow-[0_0_18px_rgba(251,191,36,0.25)] text-amber-100 backdrop-blur-md"
                     }`}
                   >
                     <span className="text-2xl">{isLit ? w.icon : "🏮"}</span>
                     <span className="text-[10px] font-bold tracking-wider uppercase">
-                      {isLit ? "Lit" : `#${idx + 1}`}
+                      {isLit ? "Lit" : "Open"}
                     </span>
                   </motion.button>
                 );
               })}
             </div>
 
-            {!allLit ? (
-              <p className="mt-4 text-xs text-white/45 animate-pulse">
-                Tap each lantern to light a 2027 wish ✨
-              </p>
-            ) : (
-              <motion.button
-                type="button"
-                initial={{ opacity: 0, y: 15 }}
-                animate={{ opacity: 1, y: 0 }}
-                onClick={() => setScene(photoUrls.length > 0 ? "rewind-lane" : "champagne-letter")}
-                className="mt-5 px-8 py-3 rounded-full bg-gradient-to-r from-amber-400 to-pink-500 text-slate-950 font-bold text-sm flex items-center gap-2 shadow-xl hover:opacity-95 active:scale-95 transition-all"
-              >
-                {photoUrls.length > 0 ? "Continue to 2026 Rewind" : "Continue to 2027 Letter"} <ArrowRight className="w-4 h-4" />
-              </motion.button>
-            )}
+            <p className="text-xs text-white/45 text-center z-20">
+              {closedCount < 5
+                ? "Catch and open each drifting lantern to unlock 2027 ✨"
+                : "Stepping into our memories..."}
+            </p>
           </motion.div>
         )}
 
-        {/* ── SCENE 3: 2026 REWIND PHOTO ALBUM ─────────────────────────────── */}
+        {/* ── SCENE 3: SLOW ONE-BY-ONE IMAGES OF THE PAST ──────────────────── */}
         {scene === "rewind-lane" && (
           <motion.div
             key="rewind-lane"
@@ -568,132 +658,135 @@ export default function NewYearExperience({ giftData, actualGiftId, onStartAudio
           >
             <div className="w-full max-w-sm text-center space-y-5">
               <div>
-                <p className="text-xs uppercase tracking-widest text-amber-400 font-semibold mb-1">2026 Rewind</p>
-                <h2 className="text-2xl font-serif italic font-bold text-white">Best Moments Before 2027 📸</h2>
+                <p className="text-xs uppercase tracking-widest text-amber-400 font-semibold mb-1">
+                  Memories of the Past
+                </p>
+                <h2 className="text-2xl font-serif italic font-bold text-white">Looking Back at 2026 📸</h2>
               </div>
 
               {photoUrls.length > 0 && (
-                <>
+                <AnimatePresence mode="wait">
                   <motion.div
-                    animate={{ opacity: photoFlipping ? 0 : 1, rotateY: photoFlipping ? 90 : 0 }}
-                    transition={{ duration: 0.35 }}
-                    className="mx-auto w-64 bg-white p-3 pb-8 rounded-sm shadow-2xl"
+                    key={`past-photo-${photoIdx}`}
+                    initial={{ opacity: 0, scale: 0.92, filter: "blur(8px)" }}
+                    animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+                    exit={{ opacity: 0, scale: 1.04, filter: "blur(8px)" }}
+                    transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
+                    className="mx-auto w-68 bg-white p-3 pb-8 rounded-sm shadow-2xl"
                   >
-                    <div className="w-full h-56 overflow-hidden rounded-sm bg-gray-200">
-                      <img src={photoUrls[photoIdx]} alt={`2026 Memory ${photoIdx + 1}`} className="w-full h-full object-cover" />
+                    <div className="w-full h-60 overflow-hidden rounded-sm bg-gray-200">
+                      <img
+                        src={photoUrls[photoIdx]}
+                        alt={`Memory ${photoIdx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
                     </div>
                     {photoCaptions[photoIdx] && (
-                      <p className="mt-2 text-center text-xs text-gray-700 font-serif italic leading-snug">
+                      <p className="mt-3 text-center text-xs text-gray-700 font-serif italic leading-snug">
                         {photoCaptions[photoIdx]}
                       </p>
                     )}
                   </motion.div>
-
-                  <p className="text-xs text-white/45">
-                    {photoIdx + 1} / {photoUrls.length}
-                  </p>
-
-                  <div className="flex items-center justify-center gap-4">
-                    <button
-                      type="button"
-                      onClick={goPrevPhoto}
-                      disabled={photoIdx === 0}
-                      className="p-2 rounded-full bg-white/10 border border-white/20 disabled:opacity-30 hover:bg-white/20 transition-all"
-                    >
-                      <ChevronLeft className="w-5 h-5 text-white" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={goNextPhoto}
-                      disabled={photoIdx === photoUrls.length - 1}
-                      className="p-2 rounded-full bg-white/10 border border-white/20 disabled:opacity-30 hover:bg-white/20 transition-all"
-                    >
-                      <ChevronRight className="w-5 h-5 text-white" />
-                    </button>
-                  </div>
-                </>
+                </AnimatePresence>
               )}
 
-              <button
-                type="button"
-                onClick={() => setScene("champagne-letter")}
-                className="mt-2 mx-auto px-8 py-3 rounded-full bg-gradient-to-r from-amber-400 to-pink-500 text-slate-950 font-bold text-sm flex items-center gap-2 shadow-xl hover:opacity-95 active:scale-95 transition-all"
-              >
-                Open Your 2027 Letter <ArrowRight className="w-4 h-4" />
-              </button>
+              <p className="text-xs text-white/50">
+                Memory {photoIdx + 1} of {photoUrls.length}
+              </p>
+
+              <div className="flex items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setIsPhotoPaused((p) => !p)}
+                  className="px-4 py-2 rounded-full bg-white/10 border border-white/20 text-xs font-semibold flex items-center gap-1.5 hover:bg-white/20 transition-all"
+                >
+                  {isPhotoPaused ? <><Play className="w-3.5 h-3.5" /> Resume</> : <><Pause className="w-3.5 h-3.5" /> Pause</>}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (photoIdx < photoUrls.length - 1) {
+                      setPhotoIdx((p) => p + 1);
+                    } else {
+                      setScene("finale-letter");
+                    }
+                  }}
+                  className="px-5 py-2 rounded-full bg-gradient-to-r from-amber-400 to-pink-500 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-lg hover:opacity-95 transition-all"
+                >
+                  {photoIdx < photoUrls.length - 1 ? "Next Photo" : "Enter 2027"} <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           </motion.div>
         )}
 
-        {/* ── SCENE 4: CHAMPAGNE TOAST & 2027 LETTER ───────────────────────── */}
-        {scene === "champagne-letter" && (
+        {/* ── SCENE 4: BIG SEAMLESS HAPPY NEW YEAR + CONFETTI + FINAL LETTER ─ */}
+        {scene === "finale-letter" && (
           <motion.div
-            key="champagne-letter"
-            initial={{ opacity: 0, scale: 0.96, filter: "blur(10px)" }}
+            key="finale-letter"
+            initial={{ opacity: 0, scale: 0.94, filter: "blur(12px)" }}
             animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
             exit={{ opacity: 0, scale: 1.03, filter: "blur(10px)" }}
             transition={SCENE_TRANSITION}
-            className="relative z-10 w-full min-h-[92vh] flex flex-col items-center justify-center px-4 py-10"
+            className="relative z-10 w-full min-h-[92vh] flex flex-col items-center justify-center px-4 py-12"
           >
-            <div className="w-full max-w-sm text-center space-y-5">
-              <div>
-                <p className="text-xs uppercase tracking-widest text-amber-400 font-semibold mb-1">2027 Toast</p>
-                <h2 className="text-2xl font-serif italic font-bold text-white">A New Year Letter 🥂</h2>
-              </div>
+            <div className="w-full max-w-md text-center space-y-6">
+              {/* Big Seamless HAPPY NEW YEAR Pop-up */}
+              <motion.div
+                initial={{ opacity: 0, scale: 0.72, y: 20 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
+                className="space-y-2"
+              >
+                <div className="text-4xl">🎆🥂🎆</div>
+                <h1 className="text-4xl sm:text-5xl font-serif italic font-black tracking-tight bg-gradient-to-r from-amber-200 via-yellow-400 to-pink-400 bg-clip-text text-transparent drop-shadow-[0_0_30px_rgba(251,191,36,0.55)]">
+                  HAPPY NEW YEAR!
+                </h1>
+                <p className="text-xs uppercase tracking-[0.25em] text-amber-300/90 font-semibold">
+                  Welcome to 2027, {recipient} ✨
+                </p>
+              </motion.div>
 
-              {!isLetterOpen ? (
-                <motion.div
-                  whileTap={{ scale: 0.96 }}
-                  onClick={() => {
-                    setIsLetterOpen(true);
-                    fireGoldFireworks();
-                  }}
-                  className="mx-auto w-72 cursor-pointer select-none bg-gradient-to-br from-amber-50 to-yellow-50 rounded-2xl p-6 shadow-2xl border border-amber-300/60 flex flex-col items-center gap-3"
-                >
-                  <div className="text-5xl">🥂</div>
-                  <p className="text-amber-900 text-sm font-serif italic font-bold">2027 Time-Sealed Toast</p>
-                  <p className="text-amber-700/80 text-xs">Tap to pop &amp; read your letter</p>
-                </motion.div>
-              ) : (
-                <motion.div
-                  initial={{ opacity: 0, y: 20, rotateX: -12 }}
-                  animate={{ opacity: 1, y: 0, rotateX: 0 }}
-                  transition={{ duration: 0.7 }}
-                  className="relative mx-auto w-full max-w-xs bg-gradient-to-br from-amber-50 to-rose-50 rounded-2xl p-6 shadow-2xl border-2 border-amber-300/70 text-left"
-                >
-                  {/* Lively 2027 Stickers */}
-                  <motion.span animate={{ rotate: [-8, 8, -8], y: [0, -3, 0] }} transition={{ duration: 3, repeat: Infinity }} className="absolute -top-4 -left-3 text-3xl select-none pointer-events-none">🎆</motion.span>
-                  <motion.span animate={{ scale: [1, 1.15, 1] }} transition={{ duration: 2.5, repeat: Infinity }} className="absolute -top-4 -right-3 text-2xl select-none pointer-events-none">✨</motion.span>
-                  <motion.span animate={{ y: [0, -4, 0] }} transition={{ duration: 3.2, repeat: Infinity }} className="absolute -bottom-3 -left-3 text-2xl select-none pointer-events-none">🥂</motion.span>
-                  <motion.span animate={{ scale: [1, 1.12, 1] }} transition={{ duration: 2.8, repeat: Infinity }} className="absolute -bottom-3 -right-3 text-2xl select-none pointer-events-none">🚀</motion.span>
+              {/* Final Letter unfolds seamlessly below */}
+              <AnimatePresence>
+                {showLetterCard && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 28, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+                    className="space-y-5"
+                  >
+                    <div className="relative mx-auto w-full max-w-sm bg-gradient-to-br from-amber-50 to-rose-50 rounded-2xl p-6 shadow-2xl border-2 border-amber-300/70 text-left">
+                      {/* Lively 2027 Stickers */}
+                      <motion.span animate={{ rotate: [-8, 8, -8], y: [0, -3, 0] }} transition={{ duration: 3, repeat: Infinity }} className="absolute -top-4 -left-3 text-3xl select-none pointer-events-none">🎆</motion.span>
+                      <motion.span animate={{ scale: [1, 1.15, 1] }} transition={{ duration: 2.5, repeat: Infinity }} className="absolute -top-4 -right-3 text-2xl select-none pointer-events-none">✨</motion.span>
+                      <motion.span animate={{ y: [0, -4, 0] }} transition={{ duration: 3.2, repeat: Infinity }} className="absolute -bottom-3 -left-3 text-2xl select-none pointer-events-none">🥂</motion.span>
+                      <motion.span animate={{ scale: [1, 1.12, 1] }} transition={{ duration: 2.8, repeat: Infinity }} className="absolute -bottom-3 -right-3 text-2xl select-none pointer-events-none">🚀</motion.span>
 
-                  <p className="text-xs text-amber-600 uppercase tracking-widest font-bold mb-3 text-center">
-                    Happy New Year 2027
-                  </p>
-                  <p className="text-gray-800 text-sm font-serif italic leading-relaxed whitespace-pre-line">
-                    {giftData?.letter || `Dear ${recipient},\n\nWishing you a joyful, peaceful, and unforgettable 2027!`}
-                  </p>
-                  <div className="mt-4 pt-3 border-t border-amber-200 flex items-center justify-between">
-                    <span className="text-xs bg-amber-100 text-amber-700 px-2.5 py-0.5 rounded-full font-semibold">
-                      2027 Edition 🎆
-                    </span>
-                    <p className="text-right text-xs text-amber-700 font-serif italic">— {creator} 🥂</p>
-                  </div>
-                </motion.div>
-              )}
+                      <p className="text-xs text-amber-600 uppercase tracking-widest font-bold mb-3 text-center">
+                        A Final Note for 2027
+                      </p>
+                      <p className="text-gray-800 text-sm font-serif italic leading-relaxed whitespace-pre-line">
+                        {giftData?.letter || `Dear ${recipient},\n\nWishing you a joyful, peaceful, and unforgettable 2027!`}
+                      </p>
+                      <div className="mt-4 pt-3 border-t border-amber-200 flex items-center justify-between">
+                        <span className="text-xs bg-amber-100 text-amber-700 px-2.5 py-0.5 rounded-full font-semibold">
+                          2027 Edition 🎆
+                        </span>
+                        <p className="text-right text-xs text-amber-700 font-serif italic">— {creator} 🥂</p>
+                      </div>
+                    </div>
 
-              {isLetterOpen && (
-                <motion.button
-                  type="button"
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.45 }}
-                  onClick={() => setScene("reaction-booth")}
-                  className="mx-auto px-8 py-3 rounded-full bg-gradient-to-r from-amber-400 to-pink-500 text-slate-950 font-bold text-sm flex items-center gap-2 shadow-xl hover:opacity-95 active:scale-95 transition-all"
-                >
-                  Record Your 2027 Reaction <Video className="w-4 h-4" />
-                </motion.button>
-              )}
+                    <button
+                      type="button"
+                      onClick={() => setScene("reaction-booth")}
+                      className="mx-auto px-8 py-3 rounded-full bg-gradient-to-r from-amber-400 to-pink-500 text-slate-950 font-bold text-sm flex items-center gap-2 shadow-xl hover:opacity-95 active:scale-95 transition-all"
+                    >
+                      Record Your 2027 Reaction <Video className="w-4 h-4" />
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </motion.div>
         )}
@@ -796,7 +889,7 @@ export default function NewYearExperience({ giftData, actualGiftId, onStartAudio
         )}
       </AnimatePresence>
 
-      {/* Lantern Wish Modal */}
+      {/* Lantern Wish Modal — Closing reveals the next word (WELCOME -> TO -> 20 -> 27 -> 0 drops!) */}
       <AnimatePresence>
         {activeLantern !== null && scene === "sky-lanterns" && (
           <motion.div
@@ -810,21 +903,28 @@ export default function NewYearExperience({ giftData, actualGiftId, onStartAudio
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.92, y: 15 }}
               transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-              className="relative w-full max-w-sm bg-gradient-to-br from-slate-900 via-indigo-950 to-black border border-amber-400/25 rounded-3xl p-6 text-white shadow-2xl text-center space-y-3"
+              className="relative w-full max-w-sm bg-gradient-to-br from-slate-900 via-indigo-950 to-black border border-amber-400/25 rounded-3xl p-6 text-white shadow-2xl text-center space-y-4"
             >
               <button
                 type="button"
-                onClick={() => setActiveLantern(null)}
+                onClick={handleCloseLanternModal}
                 className="absolute top-4 right-4 text-white/40 hover:text-white transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
-              <div className="text-5xl">{wishes[activeLantern].icon}</div>
+              <div className="text-5xl">{wishes[activeLantern.idx].icon}</div>
               <p className="text-xs uppercase tracking-widest text-amber-400 font-semibold">
-                {wishes[activeLantern].subtitle}
+                {wishes[activeLantern.idx].subtitle}
               </p>
-              <h3 className="text-xl font-serif font-bold text-white">{wishes[activeLantern].title}</h3>
-              <p className="text-sm text-white/85 leading-relaxed italic">"{wishes[activeLantern].text}"</p>
+              <h3 className="text-xl font-serif font-bold text-white">{wishes[activeLantern.idx].title}</h3>
+              <p className="text-sm text-white/85 leading-relaxed italic">"{wishes[activeLantern.idx].text}"</p>
+              <button
+                type="button"
+                onClick={handleCloseLanternModal}
+                className="w-full py-2.5 rounded-full bg-gradient-to-r from-amber-400 to-pink-500 text-slate-950 font-bold text-xs uppercase tracking-wider hover:opacity-95 active:scale-95 transition-all"
+              >
+                Release Lantern ✨
+              </button>
             </motion.div>
           </motion.div>
         )}
